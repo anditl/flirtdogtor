@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QRpic</title>
+<style>
+:root{--bg:#fff;--fg:#000;--grey:#838383;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#171717;--fg:#f5f5f5;color-scheme:dark}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif}
+main{max-width:900px;margin:auto;padding:24px;display:flex;flex-wrap:wrap;gap:32px}
+h1{width:100%;margin:0;font-size:2rem}
+section{flex:1;min-width:280px}
+label{display:block;margin-bottom:16px}
+input:not([type=color]),select{display:block;width:100%;box-sizing:border-box;margin-top:4px;font:inherit}
+canvas{width:100%;image-rendering:pixelated;border:2px solid var(--grey)}
+button{font:inherit;font-weight:700;padding:10px 18px;background:var(--fg);color:var(--bg);border:0;cursor:pointer}
+input[type=range]{height:28px;background:linear-gradient(var(--fg),var(--fg)) center/3px 100% no-repeat}
+</style></head><body><main>
+<h1>QR logo maker</h1>
+<section>
+<label>Type<select id="type"><option value="url">Link</option><option value="text">Text</option></select></label>
+<label><span id="what">Link</span><input id="url" value="https://" autocomplete="off" spellcheck="false"></label>
+<label>Logo image<input id="file" type="file" accept="image/*"></label>
+<label>Style<select id="style"><option value="sq">Chunky squares</option><option value="dot">Hidden fine dots</option><option value="top">Logo on top</option></select></label>
+<label>Logo size<input id="size" type="range" min="20" max="90" value="50"></label>
+<label>Code detail (more squares)<input id="ver" type="range" min="4" max="20" value="10"></label>
+<label>Grey areas<select id="grey"><option value="check">Checkerboard</option><option value="dark">Solid dark</option><option value="light">Blank</option><option value="real">Real grey</option></select></label>
+<label>Saturation<input id="sat" type="range" min="0" max="200" value="100"></label>
+<label><input id="logocolors" type="checkbox" style="display:inline;width:auto"> Fill the picture with its own colors</label>
+<label><input id="hide" type="checkbox" style="display:inline;width:auto"> Hide the small boxes behind the picture</label>
+<label>Dark color <input id="dark" type="color" value="#000000"></label>
+<label>Background color <input id="light" type="color" value="#ffffff"></label>
+<label>Square shape<select id="shape"><option value="square">Square</option><option value="round">Rounded</option><option value="circle">Dots</option></select></label>
+<label>Corner color <input id="eye" type="color" value="#000000"></label>
+<label>Move logo left or right<input id="ox" type="range" min="-20" max="20" value="0"></label>
+<label>Move logo up or down<input id="oy" type="range" min="-20" max="20" value="0"></label>
+<label>Border width<input id="margin" type="range" min="2" max="10" value="4"></label>
+<label>Text under the code<input id="caption" placeholder="Scan me"></label>
+<label>Download width<select id="px"><option value="1000">1000 px</option><option value="2000">2000 px</option><option value="4000">4000 px</option></select></label>
+</section>
+<section>
+<canvas id="c"></canvas>
+<p id="msg" role="status"></p>
+<button id="save">Download PNG</button>
+</section>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script>
+const $=id=>document.getElementById(id),c=$('c'),x=c.getContext('2d');
+let logo=null;
+function canvas(w,h){const e=document.createElement('canvas');e.width=w;e.height=h;return e}
+function load(f){
+ const i=new Image();
+ i.onload=()=>{
+  const s=Math.min(1,1000/Math.max(i.width,i.height)),a=canvas(Math.round(i.width*s)||1000,Math.round(i.height*s)||1000),g=a.getContext('2d');
+  g.fillStyle='#fff';g.fillRect(0,0,a.width,a.height);g.drawImage(i,0,0,a.width,a.height);
+  const d=g.getImageData(0,0,a.width,a.height).data;let l=a.width,t=a.height,r=0,b=0;
+  for(let y=0;y<a.height;y++)for(let X=0;X<a.width;X++){const p=(y*a.width+X)*4;if(d[p]+d[p+1]+d[p+2]<735){l=Math.min(l,X);r=Math.max(r,X);t=Math.min(t,y);b=Math.max(b,y)}}
+  if(r<l){l=t=0;r=a.width-1;b=a.height-1}
+  logo=canvas(r-l+1,b-t+1);logo.getContext('2d').drawImage(a,-l,-t);draw();
+ };
+ i.onerror=()=>$('msg').textContent='That file couldn’t be read. Try a PNG or JPG.';
+ i.src=URL.createObjectURL(f);
+}
+function makeQR(){
+ for(let v=+$('ver').value;v<=40;v++){
+  try{const q=qrcode(v,'H');q.addData($('url').value,'Byte');q.make();return{q,v,n:q.getModuleCount()}}catch(e){}
+ }
+}
+function fixed(X,y,v,n,hide){
+ if((X<8||X>=n-8)&&y<8||X<8&&y>=n-8||X==6||y==6)return true;
+ const k=Math.floor(v/7)+2,step=v==32?26:Math.ceil((v*4+4)/(k*2-2))*2,p=[6];
+ for(let a=n-7;p.length<k;a-=step)p.splice(1,0,a);
+ return !hide&&v>1&&p.some(a=>p.some(b=>!(a==6&&b==6||a==6&&b==n-7||a==n-7&&b==6)&&Math.abs(X-a)<3&&Math.abs(y-b)<3));
+}
+function draw(){
+ const Q=makeQR();
+ if(!Q){$('msg').textContent='That is too long for a QR code.';return}
+ const{q,v,n}=Q,style=$('style').value,k=style=='dot'?3:1,S=n*k,m=+$('margin').value,u=style=='dot'?5:16,dark=$('dark').value,light=$('light').value;
+ c.width=(n+2*m)*k*u;const text=$('caption').value;c.height=c.width+(text?c.width*.12:0);x.fillStyle=light;x.fillRect(0,0,c.width,c.height);
+ const shape=$('shape').value,eye=$('eye').value;
+ const put=(X,y,on)=>{
+  if(!on)return;
+  const a=Math.floor(X/k),b=Math.floor(y/k),px=(X+m*k)*u,py=(y+m*k)*u;
+  x.fillStyle=typeof on=='string'?on:(a<8||a>=n-8)&&b<8||a<8&&b>=n-8?eye:dark;
+  if(shape=='square'||fixed(a,b,v,n)){x.fillRect(px,py,u,u);return}
+  x.beginPath();
+  if(shape=='circle')x.arc(px+u/2,py+u/2,u*.45,0,7);else x.roundRect(px,py,u,u,u*.35);
+  x.fill();
+ };
+ let w=0,h=0,x0,y0,art;
+ if(logo){
+  const f=$('size').value/100*(style=='top'?.5:1),r=logo.height/logo.width;
+  w=Math.max(1,Math.round(S*f*Math.min(1,1/r)));h=Math.max(1,Math.round(w*r));x0=((S-w)>>1)+Math.round($('ox').value/100*S);y0=((S-h)>>1)+Math.round($('oy').value/100*S);
+  const a=canvas(w*4,h*4),g=a.getContext('2d');g.drawImage(logo,0,0,w*4,h*4);art=g.getImageData(0,0,w*4,h*4).data;saturate(art);
+ }
+ const lum=(X,y)=>{const p=(y*w*4+X)*4;return art[p]*.3+art[p+1]*.59+art[p+2]*.11};
+ for(let Y=0;Y<S;Y++)for(let X=0;X<S;X++){
+  const mx=Math.floor(X/k),my=Math.floor(Y/k);let on=q.isDark(my,mx);
+  const i=X-x0,j=Y-y0;
+  if(logo&&style!='top'&&!fixed(mx,my,v,n,$('hide').checked)&&!(k==3&&X%3==1&&Y%3==1)){
+   let near=false,ink=0,sum=0;
+   for(let b=-4;b<8;b++)for(let a=-4;a<8;a++){
+    const px=i*4+a,py=j*4+b;
+    if(px<0||py<0||px>=w*4||py>=h*4)continue;
+    const l=lum(px,py);if(l<245){near=true;if(a>=0&&a<4&&b>=0&&b<4){ink++;sum+=l}}
+   }
+   const inside=i>=0&&j>=0&&i<w&&j<h;
+   if(near||k==3&&inside){
+    const l=ink>5?sum/ink:255,g=$('grey').value;
+    on=l<80||l<200&&(g=='dark'||g=='check'&&(X+Y)%2==0);
+    if(g=='real'&&l>=80&&l<200)on='#838383';
+    if($('logocolors').checked&&inside){
+     let R=0,G=0,B=0,N=0;
+     for(let b=0;b<4;b++)for(let a=0;a<4;a++){const p=((j*4+b)*w*4+i*4+a)*4;if(art[p]+art[p+1]+art[p+2]<735){R+=art[p];G+=art[p+1];B+=art[p+2];N++}}
+     if(N>5)on=`rgb(${R/N},${G/N},${B/N})`;
+    }
+   }
+  }
+  put(X,Y,on);
+ }
+ if(logo&&style=='top'){
+  const W=w*u,H=h*u,L=(c.width-W)/2+$('ox').value/100*S*u,T=(c.width-H)/2+$('oy').value/100*S*u;
+  x.fillStyle='#fff';x.fillRect(L-u,T-u,W+2*u,H+2*u);x.imageSmoothingEnabled=true;const o=canvas(logo.width,logo.height),og=o.getContext('2d');og.drawImage(logo,0,0);const im=og.getImageData(0,0,o.width,o.height);saturate(im.data);og.putImageData(im,0,0);x.drawImage(o,L,T,W,H);
+ }
+ if(text){x.fillStyle=dark;x.font=`bold ${c.width*.07}px system-ui,sans-serif`;x.textAlign='center';x.textBaseline='middle';x.fillText(text,c.width/2,c.width+c.width*.05,c.width*.9)}
+ clearTimeout(later);later=setTimeout(check,250);
+}
+function saturate(d){
+ const f=$('sat').value/100;
+ for(let p=0;p<d.length;p+=4){const l=d[p]*.3+d[p+1]*.59+d[p+2]*.11;for(let q=0;q<3;q++)d[p+q]=l+(d[p+q]-l)*f}
+}
+function check(){
+ if(!window.jsQR){$('msg').textContent='Scan check unavailable. Test with your phone.';return}
+ const ok=[600,400].every(s=>{const t=Math.round(s*c.height/c.width),a=canvas(s,t),g=a.getContext('2d');g.drawImage(c,0,0,s,t);const r=jsQR(g.getImageData(0,0,s,t).data,s,t);return r&&r.data==$('url').value});
+ $('msg').textContent=(ok?'Scan check passed. Still test it with your phone.':'Scan check failed. Try a smaller logo, more detail or darker colors.')+(logo?'':' Add a logo to begin.');
+}
+let later,timer,other='';
+$('url').addEventListener('focus',e=>setTimeout(()=>{const t=e.target;if(t.value=='https://')t.setSelectionRange(8,8)}));
+qrcode.stringToBytes=qrcode.stringToBytesFuncs['UTF-8'];
+$('type').onchange=()=>{
+ const link=$('type').value=='url',u=$('url');
+ [u.value,other]=[other||(link?'https://':''),u.value];
+ $('what').textContent=link?'Link':'Text';u.placeholder=link?'':'Type your text';draw();u.focus();
+};
+$('url').addEventListener('input',e=>{if($('type').value=='url')e.target.value=e.target.value.replace(/^https:\/\/(?=https?:\/\/)/i,'')});
+document.querySelectorAll('input,select:not(#type)').forEach(e=>e.oninput=()=>{if(e.id=='file'){if(e.files[0])load(e.files[0])}else{if(!timer)timer=requestAnimationFrame(()=>{timer=0;draw()})}});
+$('save').onclick=()=>{const a=document.createElement('a');a.download='qr_code.png';const W=+$('px').value,o=canvas(W,Math.round(W*c.height/c.width)),g=o.getContext('2d');g.imageSmoothingEnabled=false;g.drawImage(c,0,0,o.width,o.height);a.href=o.toDataURL();a.click()};
+if(window.qrcode)draw();else $('msg').textContent='Couldn’t load the QR library. Check your internet connection and reload.';
+</script></body></html>
